@@ -1,0 +1,97 @@
+//! Bucketing and rendering for integer samples.
+
+/// A single bucket covering `[low, high)`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Bin {
+    pub low: f64,
+    pub high: f64,
+    pub count: usize,
+}
+
+/// Bucketed samples plus the summary numbers printed in the header.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Histogram {
+    pub bins: Vec<Bin>,
+    pub min: i64,
+    pub max: i64,
+    pub total: usize,
+}
+
+/// Split `text` into integers, rejecting any token that is not an i64.
+pub fn parse_samples(text: &str) -> Result<Vec<i64>, String> {
+    let mut samples = Vec::new();
+    for (index, line) in text.lines().enumerate() {
+        for token in line.split_whitespace() {
+            let value = token
+                .parse::<i64>()
+                .map_err(|_| format!("line {}: not an integer: {}", index + 1, token))?;
+            samples.push(value);
+        }
+    }
+    if samples.is_empty() {
+        return Err("input contains no integers".to_string());
+    }
+    Ok(samples)
+}
+
+/// Place every sample into one of `bin_count` equal-width buckets.
+pub fn build(samples: &[i64], bin_count: usize) -> Result<Histogram, String> {
+    if samples.is_empty() {
+        return Err("no samples to plot".to_string());
+    }
+    if bin_count == 0 {
+        return Err("bin count must be at least 1".to_string());
+    }
+
+    let min = *samples.iter().min().expect("non-empty");
+    let max = *samples.iter().max().expect("non-empty");
+    let span = (max - min) as f64;
+    let step = if span == 0.0 { 1.0 } else { span / bin_count as f64 };
+
+    let mut bins: Vec<Bin> = (0..bin_count)
+        .map(|slot| Bin {
+            low: min as f64 + step * slot as f64,
+            high: min as f64 + step * (slot + 1) as f64,
+            count: 0,
+        })
+        .collect();
+
+    for &value in samples {
+        let slot = if span == 0.0 {
+            0
+        } else {
+            (((value - min) as f64) / step).floor() as usize
+        };
+        let slot = slot.min(bin_count - 1);
+        bins[slot].count += 1;
+    }
+
+    Ok(Histogram {
+        bins,
+        min,
+        max,
+        total: samples.len(),
+    })
+}
+
+/// Render the histogram with bars no wider than `width` characters.
+pub fn render(hist: &Histogram, width: usize) -> String {
+    let peak = hist.bins.iter().map(|bin| bin.count).max().unwrap_or(0);
+    let mut out = format!(
+        "samples: {}  min: {}  max: {}\n",
+        hist.total, hist.min, hist.max
+    );
+    for bin in &hist.bins {
+        let filled = if peak == 0 {
+            0
+        } else {
+            (bin.count * width + peak - 1) / peak
+        };
+        let bar = "#".repeat(filled);
+        out.push_str(&format!(
+            "[{:>8.2}, {:>8.2}) {:>5} {}\n",
+            bin.low, bin.high, bin.count, bar
+        ));
+    }
+    out
+}
