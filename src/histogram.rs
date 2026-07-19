@@ -95,3 +95,61 @@ pub fn render(hist: &Histogram, width: usize) -> String {
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_whitespace_separated_numbers() {
+        let samples = parse_samples("1 2\n3\t4\n").expect("valid");
+        assert_eq!(samples, vec![1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn rejects_non_numeric_token() {
+        let err = parse_samples("1 two 3").unwrap_err();
+        assert!(err.contains("line 1"));
+    }
+
+    #[test]
+    fn rejects_empty_input() {
+        assert!(parse_samples("   \n").is_err());
+    }
+
+    #[test]
+    fn every_sample_lands_in_one_bin() {
+        let samples = [4, 8, 15, 16, 23, 42];
+        let hist = build(&samples, 5).expect("built");
+        let counted: usize = hist.bins.iter().map(|bin| bin.count).sum();
+        assert_eq!(counted, samples.len());
+        assert_eq!(hist.min, 4);
+        assert_eq!(hist.max, 42);
+    }
+
+    #[test]
+    fn last_bin_keeps_the_maximum() {
+        let hist = build(&[0, 10], 4).expect("built");
+        assert_eq!(hist.bins.last().expect("bins").count, 1);
+    }
+
+    #[test]
+    fn identical_samples_fill_one_bin() {
+        let hist = build(&[7, 7, 7], 3).expect("built");
+        assert_eq!(hist.bins[0].count, 3);
+    }
+
+    #[test]
+    fn render_keeps_bars_within_width() {
+        let hist = build(&[1, 2, 3, 4], 2).expect("built");
+        let text = render(&hist, 8);
+        for line in text.lines().skip(1) {
+            assert!(line.chars().filter(|c| *c == '#').count() <= 8);
+        }
+    }
+
+    #[test]
+    fn zero_bins_is_rejected() {
+        assert!(build(&[1, 2], 0).is_err());
+    }
+}
