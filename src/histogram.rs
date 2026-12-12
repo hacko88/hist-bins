@@ -152,4 +152,20 @@ mod tests {
     fn zero_bins_is_rejected() {
         assert!(build(&[1, 2], 0).is_err());
     }
+
+    #[test]
+    fn single_sample_uses_first_bin() {
+        let hist = build(&[5], 4).expect("built");
+        assert_eq!(hist.bins.len(), 4);
+        assert_eq!(hist.bins[0].count, 1);
+    }
+
+    #[test]
+    fn negative_values_are_bucketed() {
+        let hist = build(&[-10, -5, 0, 5, 10], 5).expect("built");
+        assert_eq!(hist.min, -10);
+        assert_eq!(hist.max, 10);
+        assert_eq!(hist.bins.first().expect("bins").count, 1);
+        assert_eq!(hist.bins.last().expect("bins").count, 1);
+    }
 }
